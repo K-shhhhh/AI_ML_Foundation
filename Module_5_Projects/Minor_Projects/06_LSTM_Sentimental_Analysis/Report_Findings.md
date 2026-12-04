@@ -2,29 +2,36 @@
 
 ## Setup
 
-IMDB movie reviews, binary sentiment (positive/negative). Full custom pipeline: lowercase, remove HTML/URLs/punctuation, remove stopwords, stem, build a 5000 word vocabulary from training data only, encode and pad to a fixed length of 250 tokens. Train/validation/test split applied properly: validation carved from training data for checkpointing, test set touched exactly once, at final evaluation.
+IMDB movie reviews, binary sentiment (positive/negative), 49,582 reviews after dropping duplicates. Full custom pipeline: lowercase, remove HTML/URLs/punctuation, remove stopwords, stem, build a 5000 word vocabulary from training data only, encode and pad to a fixed length of 250 tokens. Train/validation/test split applied properly: validation (15% of the training data) used for checkpointing, test set touched exactly once, at final evaluation.
 
-Architecture: `nn.Embedding(vocab_size, 100) -> nn.LSTM(100, 128, num_layers=2, batch_first=True) -> Dropout(0.3) -> Linear(128, 1)`. Trained for 40 epochs, `BCEWithLogitsLoss`, Adam.
+Architecture: `nn.Embedding(vocab_size, 100) -> nn.LSTM(100, 128, num_layers=1, batch_first=True) -> Dropout(0.2) -> Linear(128, 1)`. Trained for 40 epochs, batch size 128, `BCEWithLogitsLoss`, Adam. Training is not seeded, so exact numbers vary between runs.
 
 ## Results
 
-Best checkpoint: epoch 29 of 40.
+Best checkpoint: epoch 38 of 40.
 
 | | Accuracy | Precision | Recall | F1 |
 |---|---|---|---|---|
-| Training | 93.34% | 92.43% | 94.46% | 93.43% |
-| **Testing** | **83.12%** | **82.46%** | **84.31%** | **83.37%** |
+| Training | 89.48% | 87.69% | 91.94% | 89.77% |
+| **Testing** | **82.74%** | **81.08%** | **85.58%** | **83.27%** |
+
+Plain RNN on the same loaders: best validation loss 0.6928 (epoch 16). LSTM: best validation loss 0.4265 (epoch 38).
 
 ## Findings
 
-**1. The LSTM genuinely learned the task, and the RNN comparison shows exactly why that mattered.** A plain RNN trained on these same 250 token sequences never moved off a loss value near what random guessing produces, the textbook vanishing gradient signature at that sequence length (see `deep-learning/rnn-sentiment` for the full failing run). Swapping the recurrent layer from `nn.RNN` to `nn.LSTM`, with no other change, took the model from unable to learn at all to a genuinely working classifier. This is the clearest, most concrete demonstration in this whole project of why LSTM exists as an architecture, not just a theoretical claim from the notes, but a direct, reproducible before/after on the same data.
+**1. The plain RNN could not learn this task, the LSTM could.** On the same 250 token sequences, the same loaders and the same embedding and classifier head, the plain `nn.RNN` stayed at the coin flip loss of 0.693 for all 40 epochs (best validation loss 0.6928, drifting to about 0.74 by epoch 40). The LSTM reached a best validation loss of 0.4265 at epoch 38. This is the vanishing gradient problem over a 250 step sequence, and the LSTM's gated cell state is what lets the gradient through. It is a single run per model, so it shows the effect on this data rather than a general ranking of the two layers.
 
-**2. There is a real, worth-naming gap between training and test performance** (93.3% vs 83.1% accuracy, roughly 10 points). Some of this is expected and healthy, the model is meant to fit training data closely, some of it reflects genuine overfitting, visible in the loss curve as validation loss climbing past roughly epoch 29 while training loss kept falling, which is exactly why checkpointing at the best validation epoch (29, not 40) matters here rather than just using the final epoch's weights.
+**2. The LSTM was slow to start and the run was unstable.** Validation loss stayed in a noisy band around 0.61 to 0.73 for the first 30 epochs, spiked to about 1.08 at epoch 32, then fell to about 0.43 by epoch 38. Because the best epoch is 38 of 40 and validation loss was still falling, 40 epochs may be too few. An earlier run of the same notebook peaked at epoch 29 with 83.1% test accuracy, so run to run variation is real.
 
-**3. 83% test accuracy on IMDB sentiment is a solid, credible result for a from-scratch pipeline.** This is not using pretrained embeddings (GloVe, Word2Vec) or a pretrained language model, every part of the vocabulary and every word vector was learned from this dataset alone, starting from random initialization. Results in this range are consistent with what a properly built, non-pretrained LSTM sentiment classifier is expected to achieve on this dataset.
+**3. There is a gap between training and test performance** (89.5% vs 82.7% accuracy, about 7 points). Some of this is expected, and the checkpoint is taken from the best validation epoch rather than the last one.
+
+**4. 83% test accuracy on IMDB sentiment is a credible result for a from scratch pipeline.** No pretrained embeddings (GloVe, Word2Vec) or pretrained language model are used. Every word vector was learned from this dataset alone, starting from random initialization.
+
+**5. The model is unreliable on short sentences.** On six fresh sentences, "It was not good." scored 0.93 positive and "Two hours of my life I will never get back. Terrible." scored 0.88 positive. Short inputs are padded with `<PAD>` at the end up to 250 tokens and the model reads only the final hidden state, so the signal likely fades across roughly 240 padding steps. This was not tested.
 
 ## Next steps
 
-- Try `pos_weight` or class balancing if precision/recall show meaningful asymmetry on closer inspection.
-- Try pretrained embeddings (GloVe) as a follow-up comparison: same architecture, embeddings frozen or fine-tuned, to see how much of the current gap to state-of-the-art is attributable to learning embeddings from scratch on a relatively small dataset.
-- Try a lower dropout or `num_layers=1` to see whether the overfitting gap narrows without sacrificing test accuracy, given `num_layers=2` here is a deliberately heavier configuration than the `num_layers=1` used in earlier smaller builds.
+- Pad at the start of the sequence, or mask padded steps, and check whether short sentence predictions improve.
+- Train for more epochs with a fixed random seed, since the best epoch was 38 of 40 and runs vary.
+- Try pretrained embeddings (GloVe) as a follow up comparison: same architecture, embeddings frozen or fine tuned, to see how much of the gap is due to learning embeddings from scratch on a relatively small dataset.
+- Try `num_layers=2` or a higher dropout to see whether the training and test gap narrows.
