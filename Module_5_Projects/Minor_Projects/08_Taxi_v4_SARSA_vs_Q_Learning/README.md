@@ -27,12 +27,25 @@ This project applies the same two **TD control** algorithms built for Cliff Walk
 
 ## Results
 
+**Single test episode (from the two training notebooks):**
+
 | Algorithm | Test reward | Test steps |
 |---|---|---|
-| SARSA | 7 | 14 |
+| SARSA | 3 | 18 |
 | Q learning | 4 | 17 |
 
-Both tests are successful deliveries: the dropoff step pays +20 instead of -1, so 13 steps at -1 plus 20 gives 7, and 16 steps at -1 plus 20 gives 4.
+Both single tests are successful deliveries: the dropoff step pays +20 instead of -1, so 17 steps at -1 plus 20 gives 3, and 16 steps at -1 plus 20 gives 4. One episode from one random start cannot separate the two algorithms, so `Taxi_Comparison.ipynb` repeats the experiment properly.
+
+**Multi seed comparison (`Taxi_Comparison.ipynb`, 10 seeds, 2000 training episodes, 100 greedy test episodes per seed):**
+
+| | SARSA | Q learning |
+|---|---|---|
+| Mean training reward, last 100 episodes | [FILL] | [FILL] |
+| Mean greedy reward over 100 test starts | [FILL] | [FILL] |
+| Seeds with a positive greedy reward | [FILL] out of 10 | [FILL] out of 10 |
+| Greedy test episodes hitting the 200 step cap (average out of 100) | [FILL] | [FILL] |
+
+Graphs are saved in the `Graphs` folder: `taxi_training_curves.png` and `taxi_greedy_evaluation.png`.
 
 **Q learning training progression (printed every 50 episodes):**
 
@@ -51,19 +64,21 @@ SARSA showed the same pattern: early episodes mostly hit the 200 step cap with l
 
 * **The same code scales from 48 to 500 states.** Only the table shape and the environment name changed, which shows the algorithms are general, not tuned to one grid.
 * **Early training is dominated by illegal actions.** A reward of -551 in 200 steps means many -10 pickup and dropoff attempts in the wrong place. The agent first learns *not* to do those, then learns the route.
-* **Both algorithms solve Taxi.** Unlike Cliff Walking, Taxi has no cliff where one exploratory step is very costly, so the safe against short path difference between SARSA and Q learning does not show up here.
-* **Single test runs are not a fair comparison here.** Every reset starts from a different random situation, so the 7 against 4 difference says more about the two starting positions than about the algorithms.
+* **During training the two algorithms look alike, but the final greedy policies differ.** Both learn at a similar pace in the training curves, and Q learning is somewhat faster. Evaluated with pure exploitation over 100 random starts, Q learning delivers the passenger reliably while the SARSA greedy policy often fails to finish. [FILL: confirm with the numbers above]
+* **A likely reason is that SARSA learns the value of the epsilon greedy policy, not of the greedy one.** SARSA's values assume some random exploration, so its greedy policy can get stuck repeating moves that exploration would normally break. The count of greedy test episodes that hit the 200 step cap is the evidence for this, and the cause itself was not tested directly.
+* **Single test runs are not a fair comparison here.** Every reset starts from a different random situation, so the single episode results (3 against 4) say more about the starting positions than about the algorithms.
 
 ## Limitations
 
-* Each algorithm was tested with one greedy episode from a random start. Averaging many test episodes would be needed for a real comparison.
-* 500 episodes is a short training run. A longer run, or an epsilon that decays, would give a more stable final policy.
-* Only one set of hyperparameters was tried.
+* The two training notebooks test each algorithm with one greedy episode. The comparison notebook uses 100 test episodes per seed and 10 seeds.
+* The training notebooks use 500 episodes, which is too short for either algorithm to cover all 500 states. The comparison notebook trains for 2000 episodes.
+* Only one set of hyperparameters was tried, and epsilon stays fixed at 0.1. A decaying epsilon might narrow the gap between the two greedy policies.
 
 ## Files
 
 * `SARSA_Implementation.ipynb`: environment exploration, SARSA training, testing and findings
 * `Q_learning_Implementation.ipynb`: Q learning training, testing and the comparison with SARSA
+* `Taxi_Comparison.ipynb`: 10 seed comparison without rendering, evaluation over 100 greedy episodes, and the result graphs
 * `README.md`: this file
 
 ## How to Run
@@ -72,5 +87,7 @@ SARSA showed the same pattern: early episodes mostly hit the 200 step cap with l
 pip install "gymnasium[toy-text]" numpy
 jupyter notebook SARSA_Implementation.ipynb
 ```
+
+For the comparison, run `Taxi_Comparison.ipynb`. It does not open any game window and takes about a minute.
 
 Every 50th training episode and the test episode open a game window through `pygame`.
